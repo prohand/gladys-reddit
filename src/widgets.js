@@ -1,152 +1,222 @@
 // -----------------------------------------------------------------------------
 // Dashboard widgets (SDK v0.14+, Gladys 5.1+).
 //
-// A widget puts the integration's own data on the Gladys dashboard without a
-// dedicated core widget. The manifest `widgets` field declares its identity
-// (key, label, icon, optional per-instance `settings`); at runtime the
-// integration returns a DECLARATIVE content — `text`, `value`, `gauge`,
-// `status`, `chart`, `card-list`, `image`, `button` — that the core renders
-// with its own theme, dark mode and translations. No HTML, no CSS.
+// `latest_posts` lists the latest posts of the watched subreddits (all of
+// them, or the one chosen in the widget settings), each opening the core's
+// detail panel with its text and a link to Reddit. A button checks the
+// subreddits right away.
 //
-// Each entry of WIDGETS is keyed by the widget `key` and exposes:
-//   - get(gladys, { settings, language, units, config }): the content,
-//     registered by index.js with `gladys.onWidgetGet(key, ...)`;
-//   - action(gladys, { actionKey, params, settings, config }) (optional): a
-//     tapped `button` carrying an `action`, registered with
-//     `gladys.onWidgetAction`.
-//
-// Check your contents in the tests with `validateWidgetContent` (exported by
-// the SDK, see test/widgets.test.js), or run with DEBUG=gladys-integration-sdk
-// to have the SDK log every violation of the vocabulary and the budget.
+// The content is built from what the watcher already read (no Reddit request
+// on a dashboard load); the watcher nudges the widget after every check.
+// Each entry of WIDGETS is keyed by the widget `key` and exposes
+// get(gladys, {...}) and action(gladys, {...}), registered by index.js.
 // -----------------------------------------------------------------------------
 
-import {
-  createLogger,
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_TRANSPORTS,
-  WIDGET_COLORS,
-} from '@gladysassistant/integration-sdk';
-import { identifyDevice } from './devices/index.js';
-import { weatherStation } from './devices/weatherStation.js';
-import { plug } from './devices/plug.js';
-import { light } from './devices/light.js';
+import { createLogger, WIDGET_COLORS } from '@gladysassistant/integration-sdk';
+import { resolveSubreddit } from './devices/index.js';
 
 const logger = createLogger({ name: 'widgets' });
 
 // Widget key, as declared in the manifest `widgets` field.
-export const DEMO_STATUS_WIDGET = 'demo_status';
+export const LATEST_POSTS_WIDGET = 'latest_posts';
 
-// Keys of the `button` actions the demo_status content declares.
-const DEMO_STATUS_ACTIONS = { IDENTIFY_LIGHT: 'identify_light' };
+// Keys of the `button` actions the content declares.
+export const LATEST_POSTS_ACTIONS = { REFRESH: 'refresh' };
 
-// How the plug transport reads in the status list.
-const TRANSPORT_STATUS = {
-  [DEVICE_TRANSPORTS.LOCAL]: { value: { en: 'Local', fr: 'Locale' }, color: WIDGET_COLORS.SUCCESS },
-  [DEVICE_TRANSPORTS.CLOUD]: { value: { en: 'Cloud', fr: 'Cloud' }, color: WIDGET_COLORS.INFO },
-  [DEVICE_TRANSPORTS.UNREACHABLE]: {
-    value: { en: 'Unreachable', fr: 'Injoignable' },
+// The `list` display of a card-list holds at most 8 items.
+const MAX_ITEMS = 8;
+// Bounds of the vocabulary: texts beyond them are truncated by the core, so
+// they are cut here with an ellipsis instead.
+const LIMITS = { heading: 40, body: 300, title: 60, subtitle: 60, badge: 16, description: 2000 };
+const MAX_URL = 2048;
+
+const TEXTS = {
+  openOnReddit: {
+    en: 'Open on Reddit',
+    fr: 'Ouvrir sur Reddit',
+    de: 'Auf Reddit öffnen',
+    es: 'Abrir en Reddit',
+  },
+  openLink: { en: 'Open the link', fr: 'Ouvrir le lien', de: 'Link öffnen', es: 'Abrir el enlace' },
+  checkNow: {
+    en: 'Check now',
+    fr: 'Vérifier',
+    de: 'Jetzt prüfen',
+    es: 'Comprobar',
+  },
+  noPost: {
+    en: 'No post read yet. Check that the subreddits are configured, or check now.',
+    fr: "Aucun message lu pour l'instant. Vérifiez que des subreddits sont configurés, ou lancez une vérification.",
+    de: 'Noch kein Beitrag gelesen. Prüfen Sie, ob Subreddits konfiguriert sind, oder prüfen Sie jetzt.',
+    es: 'Aún no se ha leído ningún mensaje. Compruebe que hay subreddits configurados o compruebe ahora.',
+  },
+};
+
+// How a subreddit that could not be read shows in the status list.
+const ERROR_STATUS = {
+  auth: {
+    value: {
+      en: 'Credentials refused',
+      fr: 'Identifiants refusés',
+      de: 'Zugang abgelehnt',
+      es: 'Credenciales rechazadas',
+    },
+    color: WIDGET_COLORS.DANGER,
+  },
+  not_found: {
+    value: { en: 'Not found', fr: 'Introuvable', de: 'Nicht gefunden', es: 'No encontrado' },
+    color: WIDGET_COLORS.DANGER,
+  },
+  forbidden: {
+    value: { en: 'Private', fr: 'Privé', de: 'Privat', es: 'Privado' },
+    color: WIDGET_COLORS.WARNING,
+  },
+  rate_limited: {
+    value: {
+      en: 'Rate limited',
+      fr: 'Trop de requêtes',
+      de: 'Zu viele Anfragen',
+      es: 'Límite alcanzado',
+    },
+    color: WIDGET_COLORS.WARNING,
+  },
+  network: {
+    value: { en: 'Unreachable', fr: 'Injoignable', de: 'Nicht erreichbar', es: 'Inaccesible' },
+    color: WIDGET_COLORS.WARNING,
+  },
+  default: {
+    value: { en: 'Error', fr: 'Erreur', de: 'Fehler', es: 'Error' },
     color: WIDGET_COLORS.DANGER,
   },
 };
 
-// A live tile references a feature by its external_id: read it from the
-// discovery payload itself, so the widget and the device never disagree.
-function featureExternalId(gladys, config, blueprint, category) {
-  const device = blueprint.buildDevice(gladys, config);
-  return device.features.find((feature) => feature.category === category).external_id;
+const clip = (value, max) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
+
+const isLinkable = (url) =>
+  typeof url === 'string' && url.startsWith('https://') && url.length <= MAX_URL;
+
+function formatScore(score) {
+  if (Math.abs(score) >= 1000) {
+    return `${(score / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  }
+  return String(score);
 }
 
-function plugConnectionStatus(gladys, config) {
-  const { transport, degraded } = plug.transport(gladys, config);
-  const { value, color } = TRANSPORT_STATUS[transport];
-  if (degraded) {
+/** One card of the list: a post. */
+export function postItem(post) {
+  const links = [];
+  if (isLinkable(post.permalink)) {
+    links.push({ url: post.permalink, label: TEXTS.openOnReddit });
+  }
+  // A link post points elsewhere: offer the target too.
+  if (isLinkable(post.url) && post.url !== post.permalink && !post.url.startsWith(post.permalink)) {
+    links.push({ url: post.url, label: TEXTS.openLink });
+  }
+  const item = {
+    title: clip(post.title || '—', LIMITS.title),
+    subtitle: clip(`r/${post.subreddit} · u/${post.author}`, LIMITS.subtitle),
+    badge: {
+      text: clip(`▲ ${formatScore(post.score)}`, LIMITS.badge),
+      color: post.score >= 100 ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.NEUTRAL,
+    },
+    links,
+  };
+  if (post.created > 0) {
+    item.date = new Date(post.created * 1000).toISOString();
+  }
+  if (post.body) {
+    item.description = clip(post.body, LIMITS.description);
+  }
+  return item;
+}
+
+/**
+ * Build the content of the widget from the watcher snapshot.
+ * @param {Array<{ subreddit: string, posts: object[], error: string | null }>} entries
+ * @param {{ title: string, ttlSeconds: number }} options
+ */
+export function buildLatestPostsContent(entries, { title, ttlSeconds }) {
+  const posts = entries
+    .flatMap((entry) => entry.posts)
+    .sort((a, b) => b.created - a.created)
+    .slice(0, MAX_ITEMS);
+
+  const components = [{ type: 'text', variant: 'heading', text: clip(title, LIMITS.heading) }];
+  if (posts.length > 0) {
+    components.push({ type: 'card-list', display: 'list', items: posts.map(postItem) });
+  } else {
+    components.push({ type: 'text', variant: 'body', text: TEXTS.noPost });
+  }
+
+  const failing = entries.filter((entry) => entry.error).slice(0, 10);
+  if (failing.length > 0) {
+    components.push({
+      type: 'status',
+      items: failing.map((entry) => ({
+        label: clip(`r/${entry.subreddit}`, 40),
+        icon: 'alert-triangle',
+        ...(ERROR_STATUS[entry.error] ?? ERROR_STATUS.default),
+      })),
+    });
+  }
+
+  components.push({
+    type: 'button',
+    label: TEXTS.checkNow,
+    icon: 'refresh-cw',
+    style: 'secondary',
+    action: { key: LATEST_POSTS_ACTIONS.REFRESH },
+  });
+
+  return {
+    // The watcher nudges the widget after every check: the TTL is a safety net.
+    ttl_seconds: Math.min(3600, Math.max(10, ttlSeconds)),
+    components,
+  };
+}
+
+function refreshToast({ checked, newPosts, errors }) {
+  if (checked === 0) {
     return {
-      value: { en: `${value.en} (degraded mode)`, fr: `${value.fr} (mode dégradé)` },
-      color: WIDGET_COLORS.WARNING,
+      en: 'No subreddit could be read: see the integration status.',
+      fr: "Aucun subreddit n'a pu être lu : voyez l'état de l'intégration.",
+      de: 'Kein Subreddit lesbar: siehe Status der Integration.',
+      es: 'No se pudo leer ningún subreddit: vea el estado de la integración.',
     };
   }
-  return { value, color };
+  const failed = errors.length;
+  return {
+    en: `${checked} subreddit(s) checked, ${newPosts} new post(s)${failed ? `, ${failed} failed` : ''}.`,
+    fr: `${checked} subreddit(s) vérifié(s), ${newPosts} nouveau(x) message(s)${failed ? `, ${failed} en échec` : ''}.`,
+    de: `${checked} Subreddit(s) geprüft, ${newPosts} neue(r) Beitrag/Beiträge${failed ? `, ${failed} fehlgeschlagen` : ''}.`,
+    es: `${checked} subreddit(s) comprobado(s), ${newPosts} mensaje(s) nuevo(s)${failed ? `, ${failed} con error` : ''}.`,
+  };
 }
 
 export const WIDGETS = {
-  [DEMO_STATUS_WIDGET]: {
-    // `settings` holds the per-instance values of the declared `settings`
-    // (none here); `language` and `units` are those of the user viewing the
-    // dashboard, for the values you format yourself. Multi-language objects
-    // (`{ en, fr }`) are picked by the core, like everywhere else.
-    async get(gladys, { config }) {
-      logger.debug(`onWidgetGet <- ${DEMO_STATUS_WIDGET}`);
-      return {
-        // Reload policy: the computed parts below only change with the
-        // config, and index.js nudges the widget on every (re)connection and
-        // config update (see refreshWidgets) — the TTL is just a safety net.
-        ttl_seconds: 300,
-        components: [
-          // Device-bound tiles: LIVE, they follow the published states over
-          // the core's real-time path. No TTL, no nudge involved.
-          {
-            type: 'value',
-            label: { en: 'Temperature', fr: 'Température' },
-            icon: 'thermometer',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              weatherStation,
-              DEVICE_FEATURE_CATEGORIES.TEMPERATURE_SENSOR,
-            ),
-          },
-          {
-            type: 'value',
-            label: { en: 'Office plug', fr: 'Prise du bureau' },
-            icon: 'zap',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              plug,
-              DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
-            ),
-          },
-          // Computed rows: what the integration knows that no device feature
-          // carries. Served from the core cache until the TTL or a nudge.
-          {
-            type: 'status',
-            items: [
-              {
-                label: { en: 'Plug connection', fr: 'Connexion de la prise' },
-                icon: 'wifi',
-                ...plugConnectionStatus(gladys, config),
-              },
-              {
-                label: { en: 'Observed location', fr: 'Position observée' },
-                icon: 'map-pin',
-                value: `${config.latitude.toFixed(2)}, ${config.longitude.toFixed(2)}`,
-                color: WIDGET_COLORS.NEUTRAL,
-              },
-            ],
-          },
-          // `params` are declared HERE and sent back as-is: the handler never
-          // receives user input (a dashboard can hang on a public wall).
-          {
-            type: 'button',
-            label: { en: 'Identify the light', fr: 'Identifier la lampe' },
-            icon: 'eye',
-            style: 'secondary',
-            action: {
-              key: DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT,
-              params: { device: light.deviceExternalId(gladys) },
-            },
-          },
-        ],
-      };
+  [LATEST_POSTS_WIDGET]: {
+    // `settings.subreddit` is the device chosen in the widget settings (a
+    // `"source": "devices"` select), absent for all the subreddits.
+    async get(gladys, { settings = {}, config, watcher }) {
+      logger.debug(`onWidgetGet <- ${LATEST_POSTS_WIDGET}`);
+      let entries = watcher.snapshot(config);
+      let title = 'Reddit';
+      if (settings.subreddit) {
+        const subreddit = resolveSubreddit(gladys, config, settings.subreddit);
+        entries = entries.filter(
+          (entry) => subreddit && entry.subreddit.toLowerCase() === subreddit.toLowerCase(),
+        );
+        title = subreddit ? `r/${subreddit}` : title;
+      }
+      return buildLatestPostsContent(entries, { title, ttlSeconds: config.poll_frequency });
     },
 
-    // Resolve an optional toast (string or multi-language object, ≤ 200
-    // characters). After a successful action the core drops the cached
-    // content and every open dashboard refetches it: no nudge needed.
-    async action(gladys, { actionKey, params, config }) {
-      logger.info(`onWidgetAction <- ${DEMO_STATUS_WIDGET}.${actionKey}`);
-      if (actionKey === DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT) {
-        return identifyDevice(gladys, params.device, config);
+    // Resolve a toast (≤ 200 characters). After a successful action the core
+    // drops the cached content and every open dashboard refetches it.
+    async action(gladys, { actionKey, config, watcher }) {
+      logger.info(`onWidgetAction <- ${LATEST_POSTS_WIDGET}.${actionKey}`);
+      if (actionKey === LATEST_POSTS_ACTIONS.REFRESH) {
+        return refreshToast(await watcher.check(config));
       }
       // Throwing acks the action as failed: the message reaches the user.
       throw new Error(`Unknown widget action: ${actionKey}`);
@@ -155,12 +225,9 @@ export const WIDGETS = {
 };
 
 /**
- * Freshness nudge: ask the core to re-pull every widget NOW instead of
- * waiting for the content TTL. Call it when you KNOW a computed content
- * changed (here: the config, which drives the plug transport and the observed
- * location) — and after every (re)connection, since the nudges are
- * fire-and-forget: rate-limited core-side to 1 per 10 s per widget, dropped
- * silently while disconnected.
+ * Freshness nudge: ask the core to re-pull every widget now instead of
+ * waiting for the content TTL (rate-limited core-side, dropped silently while
+ * disconnected).
  */
 export function refreshWidgets(gladys) {
   for (const key of Object.keys(WIDGETS)) {

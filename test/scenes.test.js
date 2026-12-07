@@ -2,92 +2,94 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { DEVICE_BLUEPRINTS } from '../src/devices/index.js';
-import { MOTION_DETECTED_TRIGGER, motionSensor } from '../src/devices/motionSensor.js';
-import { SCENE_ACTIONS } from '../src/scenes.js';
 import { normalizeConfig } from '../src/config.js';
+import { subredditIds } from '../src/devices/subreddit.js';
+import { createRedditClient } from '../src/reddit.js';
+import { GET_LATEST_POST_ACTION, SCENE_ACTIONS } from '../src/scenes.js';
+import { CONFIGURED, mockReddit, redditPost } from './helpers.js';
 
 const manifest = JSON.parse(
   await readFile(new URL('../gladys-assistant-integration.json', import.meta.url), 'utf8'),
 );
-const config = normalizeConfig();
-
+const config = normalizeConfig(CONFIGURED);
 const declarationOf = (list, key) => manifest[list].find((entry) => entry.key === key);
 const keysOf = (list) => (list ?? []).map((entry) => entry.key);
-const deviceIdOf = (gladys, key) =>
-  DEVICE_BLUEPRINTS.find((bp) => bp.key === key).deviceExternalId(gladys);
 
-// Let the async interval callback run to completion.
-const flush = () => new Promise((resolve) => setImmediate(resolve));
+const run = (gladys, fields) =>
+  SCENE_ACTIONS[GET_LATEST_POST_ACTION](gladys, { fields, config, client: createRedditClient() });
 
-test('the motion sensor fires one motion_detected event per detection, none on the clear', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+test('get_latest_post resolves every declared output', async (t) => {
+  const reddit = mockReddit(t, {
+    listings: {
+      homeautomation: [
+        redditPost('z', {
+          title: 'Home Assistant vs Gladys',
+          author: 'carol',
+          url: 'https://example.com/article',
+          score: 42,
+          num_comments: 9,
+        }),
+      ],
+    },
+  });
   const gladys = createFakeGladys();
-  const stopPush = motionSensor.startPush(gladys, config);
-  try {
-    t.mock.timers.tick(60_000);
-    await flush();
-    assert.equal(gladys.fake.sceneEvents.length, 1, 'one detection, one event');
-    assert.equal(gladys.fake.sceneEvents[0].key, MOTION_DETECTED_TRIGGER);
-    assert.equal(gladys.fake.states.at(-1).state, 1, 'the state is still published');
-
-    t.mock.timers.tick(10_000);
-    await flush();
-    assert.equal(gladys.fake.states.at(-1).state, 0, 'the detection is cleared');
-    assert.equal(gladys.fake.sceneEvents.length, 1, 'the clear fires no event');
-  } finally {
-    stopPush();
-  }
-});
-
-test('motion_detected data only carries keys the trigger declares', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
-  const gladys = createFakeGladys();
-  const stopPush = motionSensor.startPush(gladys, config);
-  try {
-    t.mock.timers.tick(60_000);
-    await flush();
-  } finally {
-    stopPush();
-  }
-  const [{ data }] = gladys.fake.sceneEvents;
-  const trigger = declarationOf('scene_triggers', MOTION_DETECTED_TRIGGER);
-  // The core keeps the `fields` keys (filters) and the `variables` keys
-  // (exposed to the scene): any other key would be silently dropped.
-  const declared = [...keysOf(trigger.fields), ...keysOf(trigger.variables)];
-  for (const [key, value] of Object.entries(data)) {
-    assert.ok(declared.includes(key), `data.${key} is not declared, the core would drop it`);
-    assert.ok(value === null || typeof value !== 'object', `data.${key} must be a primitive`);
-  }
-  // A `"source": "devices"` filter stores a device external_id.
-  assert.equal(data.device, deviceIdOf(gladys, 'motion-sensor'));
-  const targets = trigger.fields.find((field) => field.key === 'target').options;
-  assert.ok(
-    targets.some((option) => option.value === data.target),
-    `data.target "${data.target}" must be one of the filter options`,
+  const outputs = await run(gladys, { device: subredditIds(gladys, 'homeautomation').device });
+  assert.deepEqual(outputs, {
+    found: true,
+    title: 'Home Assistant vs Gladys',
+    author: 'carol',
+    url: 'https://www.reddit.com/r/homeautomation/comments/z/post_z/',
+    link: 'https://example.com/article',
+    score: 42,
+    comments: 9,
+    created_at: '2025-12-06T05:46:40.000Z',
+  });
+  assert.deepEqual(
+    Object.keys(outputs).sort(),
+    keysOf(declarationOf('scene_actions', GET_LATEST_POST_ACTION).outputs).sort(),
+    'resolve exactly the declared outputs',
   );
+  // The newest post, whatever the order chosen for the watcher.
+  const [request] = reddit.listingRequests();
+  assert.equal(request.url.pathname, '/r/homeautomation/new');
+  assert.equal(request.url.searchParams.get('limit'), '1');
 });
 
-test('identify_device signals the chosen device and returns the declared outputs', async () => {
+test('get_latest_post on an empty subreddit says so through `found`', async (t) => {
+  mockReddit(t, { listings: { homeautomation: [] } });
   const gladys = createFakeGladys();
-  const outputs = await SCENE_ACTIONS.identify_device(gladys, {
-    fields: { device: deviceIdOf(gladys, 'light') },
-    config,
-  });
-  assert.deepEqual(outputs, { signalled: true });
-  const declared = keysOf(declarationOf('scene_actions', 'identify_device').outputs);
-  for (const key of Object.keys(outputs)) {
-    assert.ok(declared.includes(key), `output "${key}" is not declared, the core would drop it`);
-  }
+  const outputs = await run(gladys, { device: subredditIds(gladys, 'homeautomation').device });
+  assert.equal(outputs.found, false);
+  assert.equal(outputs.title, '');
 });
 
-test('identify_device reports a device that cannot signal itself through its output', async () => {
-  // Not a failure: a scene action is never a condition, the scene author
-  // gates the following actions on the output instead.
+test('get_latest_post never fires a scene event (no loop through the integration)', async (t) => {
+  mockReddit(t, { listings: { homeautomation: [redditPost('a')] } });
   const gladys = createFakeGladys();
-  const outputs = await SCENE_ACTIONS.identify_device(gladys, {
-    fields: { device: deviceIdOf(gladys, 'weather-station') },
-    config,
-  });
-  assert.deepEqual(outputs, { signalled: false });
+  await run(gladys, { device: subredditIds(gladys, 'homeautomation').device });
+  assert.equal(gladys.fake.sceneEvents.length, 0);
+});
+
+test('get_latest_post refuses a device that is not a subreddit', async (t) => {
+  const reddit = mockReddit(t);
+  const gladys = createFakeGladys();
+  await assert.rejects(run(gladys, { device: 'ext:other:plug:1' }), /subreddit device/);
+  assert.equal(reddit.requests.length, 0);
+});
+
+test('the new_post trigger filters on the subreddit device and exposes the post', () => {
+  const trigger = declarationOf('scene_triggers', 'new_post');
+  assert.deepEqual(keysOf(trigger.fields), ['device']);
+  assert.equal(trigger.fields[0].source, 'devices');
+  assert.deepEqual(keysOf(trigger.variables), [
+    'subreddit',
+    'title',
+    'author',
+    'url',
+    'link',
+    'body',
+    'flair',
+    'score',
+    'comments',
+  ]);
 });

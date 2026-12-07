@@ -3,79 +3,270 @@
   "type": "device",
   "name": "Reddit",
   "description": {
-    "en": "Nouveaux messages d'un subreddit",
-    "fr": "Intégration Reddit pour Gladys Assistant.",
-    "de": "Reddit-Integration für Gladys Assistant.",
-    "es": "Integración de Reddit para Gladys Assistant."
+    "en": "Watch subreddits and trigger your Gladys scenes on every new Reddit post.",
+    "fr": "Surveille des subreddits et déclenche vos scènes à chaque nouveau message Reddit.",
+    "de": "Überwacht Subreddits und löst Szenen bei jedem neuen Reddit-Beitrag aus.",
+    "es": "Vigila subreddits y activa sus escenas con cada nuevo mensaje de Reddit."
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/prohand/gladys-reddit:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/prohand/gladys-reddit/main/cover.png",
   "categories": ["notifications", "leisure"],
-  "transports": ["local", "cloud"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Create a Reddit app",
+        "fr": "Créer une application Reddit",
+        "de": "Reddit-App erstellen",
+        "es": "Crear una aplicación de Reddit"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Reddit only answers registered apps. On reddit.com/prefs/apps, click \"create another app\", choose the \"script\" type and any redirect URI (http://localhost:8080). Copy the id shown under the app name and its secret below.",
+        "fr": "Reddit ne répond qu'aux applications enregistrées. Sur reddit.com/prefs/apps, cliquez sur « create another app », choisissez le type « script » et une URI de redirection quelconque (http://localhost:8080). Copiez ci-dessous l'identifiant affiché sous le nom de l'application et son secret.",
+        "de": "Reddit antwortet nur registrierten Apps. Klicken Sie auf reddit.com/prefs/apps auf „create another app“, wählen Sie den Typ „script“ und eine beliebige Redirect-URI (http://localhost:8080). Kopieren Sie die ID unter dem App-Namen und das Secret hierher.",
+        "es": "Reddit solo responde a aplicaciones registradas. En reddit.com/prefs/apps, pulse «create another app», elija el tipo «script» y cualquier URI de redirección (http://localhost:8080). Copie abajo el ID que aparece bajo el nombre de la aplicación y su secreto."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://www.reddit.com/prefs/apps",
+          "label": {
+            "en": "Reddit apps",
+            "fr": "Applications Reddit",
+            "de": "Reddit-Apps",
+            "es": "Aplicaciones de Reddit"
+          }
+        },
+        {
+          "url": "https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki",
+          "label": {
+            "en": "Reddit Data API",
+            "fr": "API de données Reddit",
+            "de": "Reddit-Daten-API",
+            "es": "API de datos de Reddit"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "client_id",
+      "type": "string",
+      "label": {
+        "en": "Client id",
+        "fr": "Identifiant client",
+        "de": "Client-ID",
+        "es": "ID de cliente"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "The string shown under \"personal use script\" in your app.",
+        "fr": "La chaîne affichée sous « personal use script » dans votre application.",
+        "de": "Die Zeichenfolge unter „personal use script“ in Ihrer App.",
+        "es": "La cadena que aparece bajo «personal use script» en su aplicación."
+      },
+      "placeholder": {
+        "en": "e.g. p-jcoLKBynTLew",
+        "fr": "ex. p-jcoLKBynTLew",
+        "de": "z. B. p-jcoLKBynTLew",
+        "es": "p. ej. p-jcoLKBynTLew"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "client_secret",
+      "type": "secret",
+      "label": {
+        "en": "Client secret",
+        "fr": "Secret client",
+        "de": "Client-Secret",
+        "es": "Secreto de cliente"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "required": true
     },
     {
-      "key": "unit",
+      "key": "account",
+      "type": "section",
+      "label": {
+        "en": "Reddit account (optional)",
+        "fr": "Compte Reddit (facultatif)",
+        "de": "Reddit-Konto (optional)",
+        "es": "Cuenta de Reddit (opcional)"
+      },
+      "description": {
+        "en": "Leave empty to read public subreddits as the app alone. Fill in the account that owns the app to read as that account, e.g. a private subreddit you are a member of. Accounts with two-factor authentication are not supported.",
+        "fr": "Laissez vide pour lire les subreddits publics au nom de l'application seule. Renseignez le compte propriétaire de l'application pour lire en son nom, par exemple un subreddit privé dont vous êtes membre. Les comptes avec double authentification ne sont pas pris en charge.",
+        "de": "Leer lassen, um öffentliche Subreddits nur als App zu lesen. Geben Sie das Konto ein, dem die App gehört, um in seinem Namen zu lesen, z. B. einen privaten Subreddit, dessen Mitglied Sie sind. Konten mit Zwei-Faktor-Authentifizierung werden nicht unterstützt.",
+        "es": "Déjelo vacío para leer los subreddits públicos solo como aplicación. Indique la cuenta propietaria de la aplicación para leer en su nombre, por ejemplo un subreddit privado del que es miembro. Las cuentas con verificación en dos pasos no son compatibles."
+      }
+    },
+    {
+      "key": "username",
+      "type": "string",
+      "label": {
+        "en": "Username",
+        "fr": "Nom d'utilisateur",
+        "de": "Benutzername",
+        "es": "Nombre de usuario"
+      },
+      "placeholder": {
+        "en": "e.g. my_reddit_name",
+        "fr": "ex. mon_pseudo_reddit",
+        "de": "z. B. mein_reddit_name",
+        "es": "p. ej. mi_usuario_reddit"
+      },
+      "required": false
+    },
+    {
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
+      },
+      "required": false
+    },
+    {
+      "key": "watch",
+      "type": "section",
+      "label": {
+        "en": "Subreddits to watch",
+        "fr": "Subreddits à surveiller",
+        "de": "Zu überwachende Subreddits",
+        "es": "Subreddits que vigilar"
+      },
+      "description": {
+        "en": "One device is created per subreddit; every new post fires the \"New Reddit post\" scene trigger.",
+        "fr": "Un appareil est créé par subreddit ; chaque nouveau message déclenche le déclencheur de scène « Nouveau message Reddit ».",
+        "de": "Pro Subreddit wird ein Gerät angelegt; jeder neue Beitrag löst den Szenen-Auslöser „Neuer Reddit-Beitrag“ aus.",
+        "es": "Se crea un dispositivo por subreddit; cada mensaje nuevo activa el disparador de escena «Nuevo mensaje de Reddit»."
+      }
+    },
+    {
+      "key": "subreddits",
+      "type": "string",
+      "label": {
+        "en": "Subreddits",
+        "fr": "Subreddits",
+        "de": "Subreddits",
+        "es": "Subreddits"
+      },
+      "description": {
+        "en": "Names separated by commas, with or without \"r/\".",
+        "fr": "Noms séparés par des virgules, avec ou sans « r/ ».",
+        "de": "Namen durch Kommas getrennt, mit oder ohne „r/“.",
+        "es": "Nombres separados por comas, con o sin «r/»."
+      },
+      "placeholder": {
+        "en": "e.g. homeautomation, selfhosted",
+        "fr": "ex. homeautomation, france",
+        "de": "z. B. homeautomation, de",
+        "es": "p. ej. homeautomation, es"
+      },
+      "required": true
+    },
+    {
+      "key": "sort_by",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "label": {
+        "en": "Sort posts by",
+        "fr": "Trier les messages par",
+        "de": "Beiträge sortieren nach",
+        "es": "Ordenar mensajes por"
+      },
+      "description": {
+        "en": "\"New\" catches every post; the other orders only see the posts that reach their list.",
+        "fr": "« Nouveaux » voit passer chaque message ; les autres tris ne voient que les messages qui entrent dans leur liste.",
+        "de": "„Neu“ erfasst jeden Beitrag; die anderen Sortierungen nur die Beiträge, die in ihre Liste kommen.",
+        "es": "«Nuevos» capta cada mensaje; los demás órdenes solo ven los que entran en su lista."
+      },
       "required": false,
-      "default": "celsius",
+      "default": "new",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "new",
+          "label": {
+            "en": "New",
+            "fr": "Nouveaux",
+            "de": "Neu",
+            "es": "Nuevos"
+          }
+        },
+        {
+          "value": "hot",
+          "label": {
+            "en": "Hot",
+            "fr": "Populaires",
+            "de": "Angesagt",
+            "es": "Populares"
+          }
+        },
+        {
+          "value": "top",
+          "label": {
+            "en": "Top (today)",
+            "fr": "Meilleurs (du jour)",
+            "de": "Top (heute)",
+            "es": "Mejores (hoy)"
+          }
+        },
+        {
+          "value": "rising",
+          "label": {
+            "en": "Rising",
+            "fr": "En progression",
+            "de": "Aufsteigend",
+            "es": "En ascenso"
+          }
+        },
+        {
+          "value": "controversial",
+          "label": {
+            "en": "Controversial (today)",
+            "fr": "Controversés (du jour)",
+            "de": "Umstritten (heute)",
+            "es": "Polémicos (hoy)"
+          }
+        }
       ]
+    },
+    {
+      "key": "maximum",
+      "type": "number",
+      "label": {
+        "en": "Posts read per subreddit",
+        "fr": "Messages lus par subreddit",
+        "de": "Gelesene Beiträge pro Subreddit",
+        "es": "Mensajes leídos por subreddit"
+      },
+      "description": {
+        "en": "Size of the list read at each check (1 to 100). Raise it for a very active subreddit.",
+        "fr": "Taille de la liste lue à chaque vérification (1 à 100). Augmentez-la pour un subreddit très actif.",
+        "de": "Größe der bei jeder Prüfung gelesenen Liste (1 bis 100). Für sehr aktive Subreddits erhöhen.",
+        "es": "Tamaño de la lista leída en cada comprobación (1 a 100). Auméntelo para un subreddit muy activo."
+      },
+      "required": false,
+      "default": 10,
+      "min": 1,
+      "max": 100
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Check interval (s)",
+        "fr": "Intervalle de vérification (s)",
+        "de": "Prüfintervall (s)",
+        "es": "Intervalo de comprobación (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the subreddits are read, in seconds (one minute minimum).",
+        "fr": "Fréquence de lecture des subreddits, en secondes (une minute minimum).",
+        "de": "Wie oft die Subreddits gelesen werden, in Sekunden (mindestens eine Minute).",
+        "es": "Cada cuánto se leen los subreddits, en segundos (un minuto como mínimo)."
       },
       "required": false,
       "default": 300,
@@ -85,95 +276,283 @@
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
+      "timeout_seconds": 60
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "new_post",
+      "label": {
+        "en": "New Reddit post",
+        "fr": "Nouveau message Reddit",
+        "de": "Neuer Reddit-Beitrag",
+        "es": "Nuevo mensaje de Reddit"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A new post was published in a watched subreddit.",
+        "fr": "Un nouveau message a été publié dans un subreddit surveillé.",
+        "de": "In einem überwachten Subreddit wurde ein neuer Beitrag veröffentlicht.",
+        "es": "Se ha publicado un mensaje nuevo en un subreddit vigilado."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
+          "label": {
+            "en": "Subreddit",
+            "fr": "Subreddit",
+            "de": "Subreddit",
+            "es": "Subreddit"
+          }
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "subreddit",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Subreddit",
+            "fr": "Subreddit",
+            "de": "Subreddit",
+            "es": "Subreddit"
+          }
+        },
+        {
+          "key": "title",
+          "type": "string",
+          "label": {
+            "en": "Title",
+            "fr": "Titre",
+            "de": "Titel",
+            "es": "Título"
+          }
+        },
+        {
+          "key": "author",
+          "type": "string",
+          "label": {
+            "en": "Author",
+            "fr": "Auteur",
+            "de": "Autor",
+            "es": "Autor"
+          }
+        },
+        {
+          "key": "url",
+          "type": "string",
+          "label": {
+            "en": "Link to the post",
+            "fr": "Lien du message",
+            "de": "Link zum Beitrag",
+            "es": "Enlace al mensaje"
+          }
+        },
+        {
+          "key": "link",
+          "type": "string",
+          "label": {
+            "en": "Shared link",
+            "fr": "Lien partagé",
+            "de": "Geteilter Link",
+            "es": "Enlace compartido"
+          }
+        },
+        {
+          "key": "body",
+          "type": "string",
+          "label": {
+            "en": "Text",
+            "fr": "Texte",
+            "de": "Text",
+            "es": "Texto"
+          }
+        },
+        {
+          "key": "flair",
+          "type": "string",
+          "label": {
+            "en": "Flair",
+            "fr": "Flair",
+            "de": "Flair",
+            "es": "Flair"
+          }
+        },
+        {
+          "key": "score",
+          "type": "number",
+          "label": {
+            "en": "Score",
+            "fr": "Score",
+            "de": "Punkte",
+            "es": "Puntuación"
+          }
+        },
+        {
+          "key": "comments",
+          "type": "number",
+          "label": {
+            "en": "Comments",
+            "fr": "Commentaires",
+            "de": "Kommentare",
+            "es": "Comentarios"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "get_latest_post",
+      "label": {
+        "en": "Get the latest Reddit post",
+        "fr": "Lire le dernier message Reddit",
+        "de": "Neuesten Reddit-Beitrag lesen",
+        "es": "Leer el último mensaje de Reddit"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Read the most recent post of a subreddit, for the next actions of the scene.",
+        "fr": "Lit le message le plus récent d’un subreddit, pour les actions suivantes de la scène.",
+        "de": "Liest den neuesten Beitrag eines Subreddits für die nächsten Aktionen der Szene.",
+        "es": "Lee el mensaje más reciente de un subreddit para las siguientes acciones de la escena."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Subreddit",
+            "fr": "Subreddit",
+            "de": "Subreddit",
+            "es": "Subreddit"
+          },
           "required": true
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "found",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Post found",
+            "fr": "Message trouvé",
+            "de": "Beitrag gefunden",
+            "es": "Mensaje encontrado"
+          }
+        },
+        {
+          "key": "title",
+          "type": "string",
+          "label": {
+            "en": "Title",
+            "fr": "Titre",
+            "de": "Titel",
+            "es": "Título"
+          }
+        },
+        {
+          "key": "author",
+          "type": "string",
+          "label": {
+            "en": "Author",
+            "fr": "Auteur",
+            "de": "Autor",
+            "es": "Autor"
+          }
+        },
+        {
+          "key": "url",
+          "type": "string",
+          "label": {
+            "en": "Link to the post",
+            "fr": "Lien du message",
+            "de": "Link zum Beitrag",
+            "es": "Enlace al mensaje"
+          }
+        },
+        {
+          "key": "link",
+          "type": "string",
+          "label": {
+            "en": "Shared link",
+            "fr": "Lien partagé",
+            "de": "Geteilter Link",
+            "es": "Enlace compartido"
+          }
+        },
+        {
+          "key": "score",
+          "type": "number",
+          "label": {
+            "en": "Score",
+            "fr": "Score",
+            "de": "Punkte",
+            "es": "Puntuación"
+          }
+        },
+        {
+          "key": "comments",
+          "type": "number",
+          "label": {
+            "en": "Comments",
+            "fr": "Commentaires",
+            "de": "Kommentare",
+            "es": "Comentarios"
+          }
+        },
+        {
+          "key": "created_at",
+          "type": "string",
+          "label": {
+            "en": "Published at",
+            "fr": "Publié le",
+            "de": "Veröffentlicht am",
+            "es": "Publicado el"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "latest_posts",
+      "label": {
+        "en": "Latest Reddit posts",
+        "fr": "Derniers messages Reddit",
+        "de": "Neueste Reddit-Beiträge",
+        "es": "Últimos mensajes de Reddit"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "The latest posts of your subreddits, with their score and a link to Reddit.",
+        "fr": "Les derniers messages de vos subreddits, avec leur score et un lien vers Reddit.",
+        "de": "Die neuesten Beiträge Ihrer Subreddits mit Punktzahl und Link zu Reddit.",
+        "es": "Los últimos mensajes de sus subreddits, con su puntuación y un enlace a Reddit."
+      },
+      "icon": "message-square",
+      "settings": [
+        {
+          "key": "subreddit",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Subreddit (all when empty)",
+            "fr": "Subreddit (tous si vide)",
+            "de": "Subreddit (alle, wenn leer)",
+            "es": "Subreddit (todos si vacío)"
+          },
+          "required": false
+        }
+      ],
+      "action_timeout_seconds": 60
     }
   ]
 }
