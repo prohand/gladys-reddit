@@ -1,33 +1,58 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfig, DEFAULT_CONFIG } from '../src/config.js';
+import { DEFAULT_CONFIG, hasCredentials, normalizeConfig } from '../src/config.js';
 
 test('normalizeConfig returns the defaults when called with no argument', () => {
-  assert.deepEqual(normalizeConfig(), DEFAULT_CONFIG);
+  const config = normalizeConfig();
+  for (const [key, value] of Object.entries(DEFAULT_CONFIG)) {
+    assert.equal(config[key], value, key);
+  }
+  assert.deepEqual(config.subredditList, []);
+  assert.deepEqual(config.invalidSubreddits, []);
 });
 
-test('normalizeConfig keeps user values over the defaults', () => {
-  const config = normalizeConfig({ latitude: 45.5, longitude: -73.6, unit: 'fahrenheit' });
-  assert.equal(config.latitude, 45.5);
-  assert.equal(config.longitude, -73.6);
-  assert.equal(config.unit, 'fahrenheit');
+test('normalizeConfig splits the subreddits typed by the user', () => {
+  const config = normalizeConfig({
+    subreddits: ' homeautomation, r/SelfHosted;/r/de\nHomeAutomation ',
+  });
+  assert.deepEqual(config.subredditList, ['homeautomation', 'SelfHosted', 'de']);
 });
 
-test('normalizeConfig coerces numeric strings coming from a form', () => {
-  const config = normalizeConfig({ latitude: '48.8', longitude: '2.3', poll_frequency: '600' });
-  assert.equal(config.latitude, 48.8);
-  assert.equal(config.longitude, 2.3);
+test('normalizeConfig keeps aside what cannot be a subreddit name', () => {
+  const config = normalizeConfig({ subreddits: 'ok_name, not-a-name, x' });
+  assert.deepEqual(config.subredditList, ['ok_name']);
+  assert.deepEqual(config.invalidSubreddits, ['not-a-name', 'x']);
+});
+
+test('normalizeConfig coerces and bounds the numbers coming from a form', () => {
+  const config = normalizeConfig({ maximum: '25', poll_frequency: '600' });
+  assert.equal(config.maximum, 25);
   assert.equal(config.poll_frequency, 600);
-  assert.equal(typeof config.poll_frequency, 'number');
+  assert.equal(normalizeConfig({ maximum: 500 }).maximum, 100);
+  assert.equal(normalizeConfig({ poll_frequency: 5 }).poll_frequency, 60);
+  assert.equal(normalizeConfig({ poll_frequency: 'soon' }).poll_frequency, 300);
 });
 
-test('normalizeConfig falls back to the default for a missing numeric field', () => {
-  const config = normalizeConfig({ unit: 'celsius' });
-  assert.equal(config.poll_frequency, DEFAULT_CONFIG.poll_frequency);
+test('normalizeConfig falls back to the default order for an unknown one', () => {
+  assert.equal(normalizeConfig({ sort_by: 'hot' }).sort_by, 'hot');
+  assert.equal(normalizeConfig({ sort_by: 'best' }).sort_by, 'new');
 });
 
-test('GLADYS_PREFER_LOCAL defaults to true and only an explicit false disables it', () => {
-  assert.equal(normalizeConfig().GLADYS_PREFER_LOCAL, true);
-  assert.equal(normalizeConfig({ GLADYS_PREFER_LOCAL: true }).GLADYS_PREFER_LOCAL, true);
-  assert.equal(normalizeConfig({ GLADYS_PREFER_LOCAL: false }).GLADYS_PREFER_LOCAL, false);
+test('normalizeConfig trims the identifiers but keeps the secrets as typed', () => {
+  const config = normalizeConfig({
+    client_id: ' id ',
+    client_secret: ' s3cret ',
+    username: ' u/alice ',
+    password: ' pass ',
+  });
+  assert.equal(config.client_id, 'id');
+  assert.equal(config.client_secret, ' s3cret ');
+  assert.equal(config.username, 'alice');
+  assert.equal(config.password, ' pass ');
+});
+
+test('hasCredentials needs the app id and secret, not the account', () => {
+  assert.equal(hasCredentials(normalizeConfig()), false);
+  assert.equal(hasCredentials(normalizeConfig({ client_id: 'id' })), false);
+  assert.equal(hasCredentials(normalizeConfig({ client_id: 'id', client_secret: 's' })), true);
 });

@@ -2,7 +2,7 @@
   "name": "gladys-reddit",
   "version": "1.0.0",
   "private": true,
-  "description": "Official starter template to build an external integration for Gladys Assistant with the JavaScript SDK.",
+  "description": "Reddit integration for Gladys Assistant: new posts of subreddits as scene triggers, devices and a dashboard widget.",
   "type": "module",
   "main": "index.js",
   "scripts": {

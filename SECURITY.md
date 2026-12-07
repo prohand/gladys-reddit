@@ -22,6 +22,14 @@ Include, when you can:
 The fix ships as a new version of the integration, and the advisory is published
 once users can update.
 
+## What the integration handles
+
+The Reddit app id and secret, and the optional account password, are stored by
+Gladys in the integration configuration and only sent to `www.reddit.com` to
+obtain an access token. They are never logged. The integration only reads
+Reddit (no post, vote or message is ever sent) and writes nothing but its own
+state file under `/data`.
+
 ## Scope
 
 In scope: the code of this repository and the Docker image it publishes.
