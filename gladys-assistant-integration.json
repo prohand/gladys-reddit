@@ -8,8 +8,8 @@
     "de": "Überwacht Subreddits und löst Szenen bei jedem neuen Reddit-Beitrag aus.",
     "es": "Vigila subreddits y activa sus escenas con cada nuevo mensaje de Reddit."
   },
-  "version": "1.0.0",
-  "docker_image": "ghcr.io/prohand/gladys-reddit:1.0.0",
+  "version": "1.1.0",
+  "docker_image": "ghcr.io/prohand/gladys-reddit:1.1.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/prohand/gladys-reddit/main/cover.png",
   "categories": ["notifications", "leisure"],

@@ -1,6 +1,6 @@
 {
   "name": "gladys-reddit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Reddit integration for Gladys Assistant: new posts of subreddits as scene triggers, devices and a dashboard widget.",
   "type": "module",
